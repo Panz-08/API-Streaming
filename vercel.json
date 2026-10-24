@@ -12,4 +12,7 @@
       "dest": "dist/index.js"
     }
   ]
+  {
+  "regions": ["sin1"]
+}
 }

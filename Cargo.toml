@@ -19,10 +19,6 @@ path = "local/main.rs"
 name = "kaze"
 path = "api/kaze.rs"
 
-[[bin]]
-name = "diag"
-path = "api/diag.rs"
-
 [dependencies]
 anyhow = "1.0"
 async-trait = "0.1"

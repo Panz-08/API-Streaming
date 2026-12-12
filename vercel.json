@@ -1,14 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "rust",
   "rewrites": [
     {
       "source": "/(.*)",
       "destination": "/api/kaze"
     }
-  ],
-  "functions": {
-    "api/kaze.rs": {
-      "maxDuration": 30
-    }
-  }
+  ]
 }

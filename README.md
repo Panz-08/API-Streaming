@@ -162,8 +162,13 @@ Vercel sekarang punya runtime Rust native (masih beta). Proyek ini sudah disiapk
 
 Langkahnya:
 
-1. Import repo ini di Vercel. Framework preset boleh dibiarkan "Other".
-2. Buka Project Settings, tab Environment Variables, lalu isi:
+1. Import repo ini di Vercel.
+2. Di layar konfigurasi, **Framework Preset pilih `Rust`** (kalau ada pilihan `Axum`, itu juga
+   boleh). Jangan biarkan `Other`. Kalau dibiarkan `Other`, Vercel tidak menganggap
+   `api/kaze.rs` sebagai function dan build gagal dengan error `unused_function`.
+3. Matikan override **Build Command**, **Output Directory**, dan **Install Command**
+   (toggle-nya jangan aktif). Biarkan preset Rust yang mengatur.
+4. Buka Environment Variables, lalu isi:
 
    ```
    KAZE_API_KEY=string-acak-panjang-minimal-16-karakter
@@ -171,7 +176,7 @@ Langkahnya:
 
    Ini wajib. Tanpa kunci, semua endpoint data akan balas `503`. Health check tetap jalan.
 
-3. Variabel lain opsional. Yang biasanya perlu:
+5. Variabel lain opsional. Yang biasanya perlu:
 
    ```
    KAZE_OTAKUDESU_BASE_URL=https://otakudesu.blog
@@ -182,14 +187,18 @@ Langkahnya:
    `KAZE_CORS_ALLOW_ORIGIN` sengaja jangan diisi kalau nggak ada frontend lain yang
    memanggil dari browser. Kalau kosong, CORS mati dan hanya same-origin yang bisa akses.
 
-4. Deploy. `vercel.json` sudah menyetel `maxDuration` 30 detik, cukup untuk scraping
-   satu halaman.
+6. Deploy.
 
-5. Tes:
+7. Tes:
 
    ```bash
    curl -H "x-api-key: kunci-kamu" https://project-kamu.vercel.app/api/v1/otakudesu/home
    ```
+
+Kalau project sudah terlanjur dibuat, buka **Settings → Build and Deployment**, ubah
+Framework Preset ke `Rust`, matikan override Build/Install/Output, lalu **Redeploy**.
+File `vercel.json` di repo juga sudah menyetel `"framework": "rust"` supaya tidak
+bergantung pada setting dashboard.
 
 Kalau mau coba dulu di lokal pakai lingkungan Vercel:
 

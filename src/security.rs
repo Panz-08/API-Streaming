@@ -60,11 +60,14 @@ impl Security {
     }
 
     fn allow(&self, ip: IpAddr) -> bool {
+        self.allow_at(ip, Instant::now())
+    }
+
+    fn allow_at(&self, ip: IpAddr, now: Instant) -> bool {
         let Some(rate) = self.rate else {
             return true;
         };
 
-        let now = Instant::now();
         let mut buckets = self
             .buckets
             .lock()
@@ -259,16 +262,16 @@ mod tests {
             trust_proxy: false,
             rate: Some(RateLimit {
                 max: 1,
-                window: Duration::from_millis(1),
+                window: Duration::from_secs(60),
             }),
             buckets: Arc::new(Mutex::new(HashMap::new())),
         };
 
         let ip: IpAddr = "198.51.100.7".parse().unwrap();
-        assert!(security.allow(ip));
-        assert!(!security.allow(ip));
+        let start = Instant::now();
 
-        std::thread::sleep(Duration::from_millis(5));
-        assert!(security.allow(ip));
+        assert!(security.allow_at(ip, start));
+        assert!(!security.allow_at(ip, start + Duration::from_secs(1)));
+        assert!(security.allow_at(ip, start + Duration::from_secs(61)));
     }
 }

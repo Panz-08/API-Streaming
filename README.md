@@ -157,24 +157,34 @@ pas ngoprek. Di Vercel aturannya beda, lihat bagian bawah.
 
 ## Deploy ke Vercel
 
-Vercel sekarang punya runtime Rust native (masih beta). Proyek ini sudah disiapkan untuk itu:
-`api/kaze.rs` adalah handler-nya, `vercel.json` mengarahkan semua path ke situ.
+Vercel punya runtime Rust native (masih beta). Proyek ini memakai mode function, bukan
+mode server: handler-nya ada di `api/kaze.rs`, dan `vercel.json` mengarahkan semua path
+ke handler itu.
+
+Satu hal yang gampang bikin salah: **jangan pilih Framework Preset `Rust`**. Preset itu
+khusus proyek yang entrypoint-nya `src/main.rs`, dan di situ Vercel mematikan deteksi
+`api/**/*.rs`. Proyek ini menyimpan server lokal di `local/main.rs` justru supaya tidak
+salah terdeteksi, tapi kalau preset `Rust` dipilih manual hasilnya tetap kacau: request
+menggantung lalu berakhir `500 INTERNAL_FUNCTION_INVOCATION_FAILED`. Pilih **Other**
+(atau tanpa framework).
 
 Langkahnya:
 
 1. Import repo ini di Vercel.
-2. Di layar konfigurasi, **Framework Preset pilih `Rust`** (kalau ada pilihan `Axum`, itu juga
-   boleh). Jangan biarkan `Other`. Kalau dibiarkan `Other`, Vercel tidak menganggap
-   `api/kaze.rs` sebagai function dan build gagal dengan error `unused_function`.
-3. Matikan override **Build Command**, **Output Directory**, dan **Install Command**
-   (toggle-nya jangan aktif). Biarkan preset Rust yang mengatur.
+2. Biarkan **Framework Preset** di **Other**. Kalau project sudah terlanjur diset `Rust`,
+   buka **Settings → Build and Deployment**, ubah ke `Other`, lalu redeploy.
+   `vercel.json` di repo juga menyetel `"framework": null` supaya tetap framework-less.
+3. Jangan aktifkan override **Build Command**, **Output Directory**, dan
+   **Install Command**.
 4. Buka Environment Variables, lalu isi:
 
    ```
    KAZE_API_KEY=string-acak-panjang-minimal-16-karakter
    ```
 
-   Ini wajib. Tanpa kunci, semua endpoint data akan balas `503`. Health check tetap jalan.
+   Ini wajib. Kalau kosong, semua endpoint data balas `503`. Kalau isinya kurang dari
+   16 karakter, function juga balas `503` (bukan `500`) dan alasannya masuk log.
+   Health check tetap terbuka.
 
 5. Variabel lain opsional. Yang biasanya perlu:
 
@@ -189,16 +199,17 @@ Langkahnya:
 
 6. Deploy.
 
-7. Tes:
+7. Tes health dulu, baru endpoint data:
 
    ```bash
-   curl -H "x-api-key: kunci-kamu" https://project-kamu.vercel.app/api/v1/otakudesu/home
+   curl https://project-kamu.vercel.app/health
+   curl -H "x-api-key: kunci-kamu" \
+     https://project-kamu.vercel.app/api/v1/otakudesu/home
    ```
 
-Kalau project sudah terlanjur dibuat, buka **Settings → Build and Deployment**, ubah
-Framework Preset ke `Rust`, matikan override Build/Install/Output, lalu **Redeploy**.
-File `vercel.json` di repo juga sudah menyetel `"framework": "rust"` supaya tidak
-bergantung pada setting dashboard.
+Kalau `/health` sudah `200` tapi endpoint data `401`, kuncinya belum cocok. Kalau `503`,
+`KAZE_API_KEY` belum terbaca atau panjangnya kurang dari 16 karakter; cek Environment
+Variables lalu redeploy.
 
 Kalau mau coba dulu di lokal pakai lingkungan Vercel:
 
@@ -207,9 +218,9 @@ npm i -g vercel
 vercel dev
 ```
 
-`vercel dev` akan memakai `api/kaze.rs`. Simpan kunci di `.env.local`, jangan di `.env`
-yang ikut kebaca server lokal biasa. (Dua-duanya sama-sama gitignored, tapi `.env.local`
-lebih jelas maksudnya.)
+`vercel dev` memakai `api/kaze.rs`. Simpan kunci di `.env.local`, jangan di `.env` yang
+ikut kebaca server lokal biasa. (Dua-duanya gitignored, tapi `.env.local` lebih jelas
+maksudnya.)
 
 Catatan penting soal Vercel:
 
@@ -262,6 +273,7 @@ src/security.rs        API key, rate limit, IP
 src/http_client.rs     HTTP client + cache
 src/models.rs          model data
 src/providers/         trait provider + Otakudesu
+local/main.rs          server lokal untuk `cargo run`
 tests/                 test parser pakai fixture lokal
 vercel.json            rewrite ke handler Vercel
 Dockerfile             untuk VPS / Railway / Fly.io

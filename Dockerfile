@@ -5,20 +5,21 @@ WORKDIR /build
 
 # Cache dependency compilation separately from source.
 COPY Cargo.toml Cargo.lock ./
-RUN mkdir -p src api \
-    && printf 'fn main() {}\n' > src/main.rs \
+RUN mkdir -p src api local \
+    && printf 'fn main() {}\n' > local/main.rs \
     && printf '' > src/lib.rs \
     && printf 'fn main() {}\n' > api/kaze.rs \
     && cargo build --release --locked --bin kaze-anime-api \
-    && rm -rf src api
+    && rm -rf src api local
 
 COPY src ./src
 COPY api ./api
+COPY local ./local
 COPY tests ./tests
 
 # Rebuild dengan sumber asli. Hanya binary server lokal yang diikutkan;
 # handler Vercel tidak perlu masuk image.
-RUN touch src/main.rs src/lib.rs \
+RUN touch local/main.rs src/lib.rs \
     && cargo build --release --locked --bin kaze-anime-api \
     && strip target/release/kaze-anime-api
 

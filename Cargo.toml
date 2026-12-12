@@ -5,6 +5,7 @@ edition = "2021"
 rust-version = "1.82"
 description = "API anime subtitle Indonesia yang berjalan mandiri, ditulis ulang dari nol dengan Rust."
 publish = false
+default-run = "kaze-anime-api"
 
 [lib]
 name = "kaze_anime_api"
@@ -12,7 +13,7 @@ path = "src/lib.rs"
 
 [[bin]]
 name = "kaze-anime-api"
-path = "src/main.rs"
+path = "local/main.rs"
 
 [[bin]]
 name = "kaze"

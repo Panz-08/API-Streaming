@@ -99,13 +99,18 @@ impl Security {
     }
 }
 
+/// Path yang boleh diakses tanpa API key. Semuanya tidak menyentuh sumber data.
+fn is_open(path: &str) -> bool {
+    matches!(path, "/" | "/health" | "/api/v1")
+}
+
 /// Middleware yang dijalankan sebelum handler data.
 pub async fn guard(State(security): State<Security>, request: Request, next: Next) -> Response {
     let path = request.uri().path();
 
-    // Health check dan daftar endpoint tetap terbuka supaya monitoring dan
-    // dokumentasi tidak ikut terkunci.
-    if matches!(path, "/health" | "/api/v1") {
+    // Halaman info, health check, dan daftar endpoint tetap terbuka supaya
+    // monitoring dan dokumentasi tidak ikut terkunci.
+    if is_open(path) {
         return next.run(request).await;
     }
 
@@ -214,6 +219,14 @@ mod tests {
             );
         }
         headers
+    }
+
+    #[test]
+    fn halaman_info_tetap_terbuka() {
+        assert!(is_open("/"));
+        assert!(is_open("/health"));
+        assert!(is_open("/api/v1"));
+        assert!(!is_open("/api/v1/otakudesu/home"));
     }
 
     #[test]

@@ -252,6 +252,7 @@ Yang sudah ada:
 
 - API key dibandingkan dengan cara constant-time, bukan `==` biasa.
 - Di Vercel, tanpa `KAZE_API_KEY` endpoint data diblokir (`503`), bukan dibiarkan terbuka.
+  Halaman info (`/`), `/health`, dan `/api/v1` tetap terbuka karena tidak menyentuh sumber.
 - Rate limit per IP. Di Vercel IP diambil dari `x-forwarded-for`, dan header itu hanya
   dipercaya kalau `KAZE_TRUST_PROXY` aktif (default di Vercel).
 - CORS mati secara default di Vercel.

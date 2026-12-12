@@ -1,0 +1,24 @@
+services:
+  kaze-anime-api:
+    build:
+      context: .
+    image: kaze-anime-api:0.1.0
+    container_name: kaze-anime-api
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      KAZE_HOST: 0.0.0.0
+      KAZE_PORT: 3000
+      KAZE_OTAKUDESU_BASE_URL: ${KAZE_OTAKUDESU_BASE_URL:-https://otakudesu.blog}
+      KAZE_HTTP_TIMEOUT_SECS: ${KAZE_HTTP_TIMEOUT_SECS:-25}
+      KAZE_CACHE_TTL_SECS: ${KAZE_CACHE_TTL_SECS:-300}
+      KAZE_CACHE_CAPACITY: ${KAZE_CACHE_CAPACITY:-512}
+      KAZE_CORS_ALLOW_ORIGIN: ${KAZE_CORS_ALLOW_ORIGIN:-*}
+      RUST_LOG: ${RUST_LOG:-kaze_anime_api=info,tower_http=info}
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--max-time", "4", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

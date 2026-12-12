@@ -1,18 +1,14 @@
 {
-  "version": 2,
-  "builds": [
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
     {
-      "src": "dist/index.js",
-      "use": "@vercel/node"
+      "source": "/(.*)",
+      "destination": "/api/kaze"
     }
   ],
-  "routes": [
-    {
-      "src": "/(.*)",
-      "dest": "dist/index.js"
+  "functions": {
+    "api/kaze.rs": {
+      "maxDuration": 30
     }
-  ]
-  {
-  "regions": ["sin1"]
-}
+  }
 }

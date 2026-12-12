@@ -1,36 +1,47 @@
-# Use the official Node.js 20 Alpine image as a parent image for building
-FROM node:20-alpine AS builder
+# ---- Build stage ----
+FROM rust:1-slim-bookworm AS builder
 
-# Set the working directory in the container
-WORKDIR /usr/src/app
+WORKDIR /build
 
-# Copy package.json and package-lock.json to the working directory
-COPY package*.json ./
+# Cache dependency compilation separately from source.
+COPY Cargo.toml Cargo.lock ./
+RUN mkdir -p src api \
+    && printf 'fn main() {}\n' > src/main.rs \
+    && printf '' > src/lib.rs \
+    && printf 'fn main() {}\n' > api/kaze.rs \
+    && cargo build --release --locked --bin kaze-anime-api \
+    && rm -rf src api
 
-# Install dependencies
-RUN npm install
+COPY src ./src
+COPY api ./api
+COPY tests ./tests
 
-# Copy the rest of the application code
-COPY . .
+# Rebuild dengan sumber asli. Hanya binary server lokal yang diikutkan;
+# handler Vercel tidak perlu masuk image.
+RUN touch src/main.rs src/lib.rs \
+    && cargo build --release --locked --bin kaze-anime-api \
+    && strip target/release/kaze-anime-api
 
-# Build the TypeScript project
-RUN npm run build
+# ---- Runtime stage ----
+FROM debian:bookworm-slim AS runtime
 
-# Use a smaller image for the runtime
-FROM node:20-alpine
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --system --create-home --uid 10001 kaze
 
-# Set the working directory in the container
-WORKDIR /usr/src/app
+COPY --from=builder /build/target/release/kaze-anime-api /usr/local/bin/kaze-anime-api
 
-# Copy the built application from the builder stage
-COPY --from=builder /usr/src/app/dist ./dist
-COPY --from=builder /usr/src/app/package*.json ./
+USER kaze
+WORKDIR /home/kaze
 
-# Install only production dependencies
-RUN npm install --only=production
+ENV KAZE_HOST=0.0.0.0 \
+    KAZE_PORT=3000 \
+    RUST_LOG=kaze_anime_api=info,tower_http=info
 
-# Expose the port the app runs on
-EXPOSE 3001
+EXPOSE 3000
 
-# Command to run the application
-CMD ["node", "dist/index.js"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD ["curl", "--fail", "--silent", "--max-time", "4", "http://127.0.0.1:3000/health"]
+
+ENTRYPOINT ["/usr/local/bin/kaze-anime-api"]

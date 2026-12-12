@@ -4,8 +4,8 @@ use std::{sync::Arc, time::Duration};
 
 use moka::future::Cache;
 use reqwest::{
-    header::{ACCEPT, ACCEPT_LANGUAGE, ORIGIN, REFERER},
-    Client,
+    header::{HeaderMap, ACCEPT, ACCEPT_LANGUAGE, ORIGIN, REFERER},
+    Client, StatusCode,
 };
 use serde_json::Value;
 use url::Url;
@@ -82,9 +82,7 @@ impl SourceClient {
         let status = response.status();
 
         if !status.is_success() {
-            return Err(AppError::Upstream(format!(
-                "sumber mengembalikan HTTP {status} untuk {url}"
-            )));
+            return Err(source_error(&url, status, response.headers()));
         }
 
         let bytes = response.bytes().await?;
@@ -130,9 +128,7 @@ impl SourceClient {
 
         let status = response.status();
         if !status.is_success() {
-            return Err(AppError::Upstream(format!(
-                "sumber mengembalikan HTTP {status} untuk {url}"
-            )));
+            return Err(source_error(&url, status, response.headers()));
         }
 
         let bytes = response.bytes().await?;
@@ -150,5 +146,70 @@ impl SourceClient {
         self.base_url
             .join(path)
             .map_err(|error| AppError::Internal(format!("URL sumber tidak valid: {error}")))
+    }
+}
+
+/// Bedakan blokir Cloudflare dari error upstream biasa.
+///
+/// Cloudflare menandai response-nya dengan `cf-ray` (dan kadang `cf-mitigated`).
+/// Kalau status 403/503 dan header itu ada, hampir pasti request ditolak karena
+/// IP server, bukan karena halaman sumber memang tidak ada.
+fn source_error(url: &Url, status: StatusCode, headers: &HeaderMap) -> AppError {
+    let ditolak_cloudflare = headers.contains_key("cf-mitigated")
+        || (matches!(
+            status,
+            StatusCode::FORBIDDEN | StatusCode::SERVICE_UNAVAILABLE
+        ) && headers.contains_key("cf-ray"));
+
+    if ditolak_cloudflare {
+        AppError::Blocked(format!(
+            "Cloudflare menolak {url} dengan HTTP {status} dari IP server"
+        ))
+    } else {
+        AppError::Upstream(format!("sumber mengembalikan HTTP {status} untuk {url}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headers_with(pairs: &[(&str, &str)]) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        for (name, value) in pairs {
+            headers.insert(
+                reqwest::header::HeaderName::from_bytes(name.as_bytes()).unwrap(),
+                value.parse().unwrap(),
+            );
+        }
+        headers
+    }
+
+    #[test]
+    fn cloudflare_403_dianggap_blokir() {
+        let url = Url::parse("https://otakudesu.blog/").unwrap();
+        let headers = headers_with(&[("cf-ray", "abc-SIN")]);
+        let error = source_error(&url, StatusCode::FORBIDDEN, &headers);
+
+        assert!(matches!(error, AppError::Blocked(_)));
+        assert_eq!(error.code(), "SOURCE_BLOCKED");
+    }
+
+    #[test]
+    fn error_biasa_tetap_upstream() {
+        let url = Url::parse("https://otakudesu.blog/").unwrap();
+        let error = source_error(&url, StatusCode::NOT_FOUND, &HeaderMap::new());
+
+        assert!(matches!(error, AppError::Upstream(_)));
+        assert_eq!(error.code(), "UPSTREAM_ERROR");
+    }
+
+    #[test]
+    fn cf_ray_tanpa_status_blokir_bukan_blokir() {
+        let url = Url::parse("https://otakudesu.blog/").unwrap();
+        let headers = headers_with(&[("cf-ray", "abc-SIN")]);
+        let error = source_error(&url, StatusCode::NOT_FOUND, &headers);
+
+        assert!(matches!(error, AppError::Upstream(_)));
     }
 }

@@ -25,6 +25,11 @@ pub enum AppError {
     #[error("layanan belum siap: {0}")]
     Unavailable(String),
 
+    /// Sumber menolak akses dari IP server (biasanya proteksi Cloudflare).
+    /// Dibedakan dari `Upstream` supaya pesan ke client bisa lebih jelas.
+    #[error("sumber memblokir akses: {0}")]
+    Blocked(String),
+
     #[error("gagal mengambil data dari sumber: {0}")]
     Upstream(String),
 
@@ -43,6 +48,7 @@ impl AppError {
             Self::Unauthorized(_) => "UNAUTHORIZED",
             Self::TooManyRequests(_) => "RATE_LIMITED",
             Self::Unavailable(_) => "UNAVAILABLE",
+            Self::Blocked(_) => "SOURCE_BLOCKED",
             Self::Upstream(_) => "UPSTREAM_ERROR",
             Self::Parse(_) => "PARSE_ERROR",
             Self::Internal(_) => "INTERNAL_ERROR",
@@ -56,6 +62,7 @@ impl AppError {
             Self::Unauthorized(_) => StatusCode::UNAUTHORIZED,
             Self::TooManyRequests(_) => StatusCode::TOO_MANY_REQUESTS,
             Self::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Blocked(_) => StatusCode::BAD_GATEWAY,
             Self::Upstream(_) => StatusCode::BAD_GATEWAY,
             Self::Parse(_) => StatusCode::BAD_GATEWAY,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -72,6 +79,12 @@ impl AppError {
             }
             Self::Unavailable(_) => {
                 "Layanan belum dikonfigurasi dengan benar. Hubungi pemilik API.".to_string()
+            }
+            Self::Blocked(_) => {
+                "Sumber data menolak akses dari server ini, kemungkinan karena proteksi \
+                 Cloudflare pada IP datacenter. Jalankan API dari jaringan lain atau ganti \
+                 sumber data."
+                    .to_string()
             }
             Self::Upstream(_) => {
                 "Sumber data sedang tidak dapat diakses. Silakan coba lagi.".to_string()
@@ -132,3 +145,17 @@ impl IntoResponse for AppError {
 }
 
 pub type AppResult<T> = Result<T, AppError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blocked_error_tampil_sebagai_bad_gateway() {
+        let error = AppError::Blocked("Cloudflare menolak halaman".to_string());
+
+        assert_eq!(error.status(), StatusCode::BAD_GATEWAY);
+        assert_eq!(error.code(), "SOURCE_BLOCKED");
+        assert!(error.public_message().contains("menolak akses"));
+    }
+}

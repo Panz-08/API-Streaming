@@ -23,6 +23,9 @@ Yang paling rawan berubah:
   markup-nya.
 - Pagination. Angka total halaman diambil dari link yang muncul, bukan dari API resmi.
 - Domain sumber. Kalau domain pindah, `KAZE_OTAKUDESU_BASE_URL` harus diganti manual.
+- Akses dari cloud. Otakudesu dilindungi Cloudflare dan menolak banyak IP datacenter.
+  Di Vercel, endpoint data bisa balas `502` dengan kode `SOURCE_BLOCKED` walaupun
+  `/health` tetap `200`.
 
 Kalau kamu mau pakai untuk aplikasi yang butuh jaminan, jangan. Pakai ini sebagai
 lapisan bantu, siapkan fallback, dan jangan kaget kalau suatu hari error.
@@ -211,6 +214,10 @@ Kalau `/health` sudah `200` tapi endpoint data `401`, kuncinya belum cocok. Kala
 `KAZE_API_KEY` belum terbaca atau panjangnya kurang dari 16 karakter; cek Environment
 Variables lalu redeploy.
 
+Kalau endpoint data balas `502` dengan kode `SOURCE_BLOCKED`, artinya Otakudesu menolak
+request dari IP server (Cloudflare). Itu bukan masalah API key dan bukan bug di router.
+`/health` dan `/api/v1` tetap `200` karena keduanya tidak mengambil halaman sumber.
+
 Kalau mau coba dulu di lokal pakai lingkungan Vercel:
 
 ```bash
@@ -229,8 +236,11 @@ Catatan penting soal Vercel:
 - Cache (`moka`) hidup per instance. Instance baru mulai dari kosong, jadi request
   pertama bisa lebih lambat.
 - Batas request juga per instance. Bukan pengganti rate limit di level platform.
-- Kalau sumber memblokir IP Vercel, itu di luar kendali kode ini. Pindah ke VPS sendiri
-  lebih aman untuk beban scraping yang serius.
+- Otakudesu memakai Cloudflare dan menolak banyak IP datacenter, termasuk Vercel. Saya
+  sudah cek dari beberapa node cloud dan hasilnya `403`. Kalau endpoint data balas
+  `SOURCE_BLOCKED`, jalankan API dari jaringan yang tidak diblokir (misalnya komputer
+  sendiri atau server rumah), atau ganti sumber data. Menembus proteksinya bukan solusi
+  yang saya sarankan: cepat rusak dan bukan cara yang benar.
 
 Saya nggak menambahkan trik untuk menghindari deteksi platform. Selain rawan melanggar
 aturan, efeknya cuma sebentar. Kalau Vercel menolak atau membatasi, pakai host lain

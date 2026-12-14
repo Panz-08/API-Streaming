@@ -92,12 +92,16 @@ pub fn decode_server_token(encoded: &str) -> AppResult<ServerToken> {
         .map_err(|_| AppError::BadRequest("Token server tidak valid atau rusak".to_string()))
 }
 
-/// Memastikan token hanya menunjuk ke halaman episode pada sumber yang benar.
-pub fn validate_server_token(token: &ServerToken, base_url: &Url) -> AppResult<()> {
+/// Memastikan token hanya menunjuk ke halaman episode pada salah satu mirror
+/// sumber yang dikenal.
+pub fn validate_server_token(token: &ServerToken, base_urls: &[Url]) -> AppResult<()> {
     let referer = Url::parse(&token.referer)
         .map_err(|_| AppError::BadRequest("Token server berisi referer tidak valid".to_string()))?;
 
-    if referer.scheme() != base_url.scheme() || referer.host_str() != base_url.host_str() {
+    let dikenal = base_urls.iter().any(|base_url| {
+        referer.scheme() == base_url.scheme() && referer.host_str() == base_url.host_str()
+    });
+    if !dikenal {
         return Err(AppError::BadRequest(
             "Token server tidak berasal dari sumber yang dikenal".to_string(),
         ));

@@ -30,6 +30,10 @@ pub enum AppError {
     #[error("sumber memblokir akses: {0}")]
     Blocked(String),
 
+    /// Provider ini memang belum punya parser untuk endpoint tersebut.
+    #[error("endpoint belum didukung provider: {0}")]
+    Unsupported(String),
+
     #[error("gagal mengambil data dari sumber: {0}")]
     Upstream(String),
 
@@ -49,6 +53,7 @@ impl AppError {
             Self::TooManyRequests(_) => "RATE_LIMITED",
             Self::Unavailable(_) => "UNAVAILABLE",
             Self::Blocked(_) => "SOURCE_BLOCKED",
+            Self::Unsupported(_) => "PROVIDER_UNSUPPORTED",
             Self::Upstream(_) => "UPSTREAM_ERROR",
             Self::Parse(_) => "PARSE_ERROR",
             Self::Internal(_) => "INTERNAL_ERROR",
@@ -63,6 +68,7 @@ impl AppError {
             Self::TooManyRequests(_) => StatusCode::TOO_MANY_REQUESTS,
             Self::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Blocked(_) => StatusCode::BAD_GATEWAY,
+            Self::Unsupported(_) => StatusCode::NOT_IMPLEMENTED,
             Self::Upstream(_) => StatusCode::BAD_GATEWAY,
             Self::Parse(_) => StatusCode::BAD_GATEWAY,
             Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
@@ -78,13 +84,16 @@ impl AppError {
                 "Terlalu banyak permintaan. Coba lagi sebentar lagi.".to_string()
             }
             Self::Unavailable(_) => {
-                "Layanan belum dikonfigurasi dengan benar. Hubungi pemilik API.".to_string()
+                "Sumber data sedang tidak tersedia. Coba lagi beberapa saat lagi.".to_string()
             }
             Self::Blocked(_) => {
                 "Sumber data menolak akses dari server ini, kemungkinan karena proteksi \
                  Cloudflare pada IP datacenter. Jalankan API dari jaringan lain atau ganti \
                  sumber data."
                     .to_string()
+            }
+            Self::Unsupported(message) => {
+                format!("Provider ini belum mendukung endpoint tersebut ({message}).")
             }
             Self::Upstream(_) => {
                 "Sumber data sedang tidak dapat diakses. Silakan coba lagi.".to_string()
@@ -128,7 +137,11 @@ impl IntoResponse for AppError {
         let status = self.status();
         let code = self.code();
 
-        if status.is_server_error() {
+        if matches!(self, Self::Unsupported(_)) {
+            // 501 memang 5xx, tapi ini kondisi yang sudah diperkirakan, bukan
+            // kegagalan server. Jangan penuhi log dengan error palsu.
+            tracing::warn!(error = %self, "endpoint tidak didukung provider");
+        } else if status.is_server_error() {
             tracing::error!(error = %self, "request gagal");
         } else {
             tracing::warn!(error = %self, "request ditolak");
@@ -157,5 +170,14 @@ mod tests {
         assert_eq!(error.status(), StatusCode::BAD_GATEWAY);
         assert_eq!(error.code(), "SOURCE_BLOCKED");
         assert!(error.public_message().contains("menolak akses"));
+    }
+
+    #[test]
+    fn unsupported_provider_tampil_sebagai_not_implemented() {
+        let error = AppError::Unsupported("fitur ini belum ada".to_string());
+
+        assert_eq!(error.status(), StatusCode::NOT_IMPLEMENTED);
+        assert_eq!(error.code(), "PROVIDER_UNSUPPORTED");
+        assert!(error.public_message().contains("belum mendukung"));
     }
 }

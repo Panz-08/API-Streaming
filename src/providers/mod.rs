@@ -1,7 +1,8 @@
 //! Kontrak provider anime.
 //!
-//! Saat ini hanya Otakudesu yang diimplementasikan, tetapi trait ini membuat
-//! penambahan sumber lain tidak mengubah routing maupun bentuk response.
+//! Setiap sumber punya modul sendiri, tetapi trait ini menjaga routing dan
+//! bentuk response tetap sama. Provider yang belum bisa mem-parse sebuah
+//! endpoint mengembalikan `AppError::Unsupported`, bukan data palsu.
 
 use async_trait::async_trait;
 
@@ -13,6 +14,8 @@ use crate::{
     },
 };
 
+pub mod animeku;
+pub mod kuramanime;
 pub mod otakudesu;
 
 #[async_trait]
@@ -20,6 +23,11 @@ pub trait AnimeProvider: Send + Sync {
     fn id(&self) -> &'static str;
     fn name(&self) -> &'static str;
     fn base_url(&self) -> &str;
+
+    /// Domain cadangan yang dipakai kalau base URL gagal.
+    fn mirror_urls(&self) -> Vec<String> {
+        Vec::new()
+    }
 
     async fn home(&self) -> AppResult<Home>;
     async fn schedule(&self) -> AppResult<Vec<ScheduleDay>>;

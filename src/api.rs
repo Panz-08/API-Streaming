@@ -74,6 +74,8 @@ impl Registry {
             .map(|provider| ProviderInfo {
                 id: provider.id(),
                 name: provider.name(),
+                base_url: provider.base_url().to_string(),
+                mirrors: provider.mirror_urls(),
             })
             .collect::<Vec<_>>();
         providers.sort_by(|left, right| left.id.cmp(right.id));
@@ -104,6 +106,8 @@ struct Meta {
 struct ProviderInfo {
     id: &'static str,
     name: &'static str,
+    base_url: String,
+    mirrors: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -326,7 +330,8 @@ async fn api_index(State(state): State<AppState>) -> Json<Value> {
         "name": "Kaze Anime API",
         "version": VERSION,
         "providers": state.registry.list(),
-        "routes": routes
+        "routes": routes,
+        "catatan": "Provider yang belum mendukung sebuah endpoint membalas 501 PROVIDER_UNSUPPORTED, bukan data kosong."
     }))
 }
 

@@ -19,8 +19,8 @@ pub mod util;
 
 use crate::{
     config::Config,
-    error::AppResult,
-    providers::{otakudesu::Otakudesu, AnimeProvider},
+    error::{AppError, AppResult},
+    providers::{animeku::Animeku, kuramanime::Kuramanime, otakudesu::Otakudesu, AnimeProvider},
 };
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -29,9 +29,34 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 ///
 /// Dipakai oleh server lokal (`main.rs`) dan handler Vercel (`api/kaze.rs`)
 /// supaya keduanya menjalankan perilaku yang sama.
+///
+/// Satu provider yang gagal dibuat tidak menggagalkan seluruh aplikasi; provider
+/// lain tetap didaftarkan. Kalau semuanya gagal, baru aplikasi menolak jalan.
 pub fn build_app(config: &Config) -> AppResult<Router> {
-    let provider: Arc<dyn AnimeProvider> = Arc::new(Otakudesu::new(config)?);
-    let state = api::AppState::new(vec![provider]);
+    config.validate()?;
+
+    let mut providers: Vec<Arc<dyn AnimeProvider>> = Vec::new();
+
+    match Otakudesu::new(config) {
+        Ok(provider) => providers.push(Arc::new(provider)),
+        Err(error) => tracing::error!(%error, "provider Otakudesu gagal disiapkan"),
+    }
+    match Kuramanime::new(config) {
+        Ok(provider) => providers.push(Arc::new(provider)),
+        Err(error) => tracing::error!(%error, "provider Kuramanime gagal disiapkan"),
+    }
+    match Animeku::new(config) {
+        Ok(provider) => providers.push(Arc::new(provider)),
+        Err(error) => tracing::error!(%error, "provider AnimeKu gagal disiapkan"),
+    }
+
+    if providers.is_empty() {
+        return Err(AppError::Internal(
+            "tidak ada provider yang berhasil disiapkan".to_string(),
+        ));
+    }
+
+    let state = api::AppState::new(providers);
     Ok(api::build_router(state, config))
 }
 

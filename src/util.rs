@@ -60,6 +60,41 @@ pub fn validate_id(id: &str) -> AppResult<()> {
     Ok(())
 }
 
+/// Memvalidasi ID dari sumber yang memakai slug URL-encoded.
+///
+/// Beberapa sumber menyimpan karakter non-ASCII di dalam slug (misalnya
+/// `aishiteruze-baby%e2%98%85%e2%98%85`). Framework HTTP bisa mengirimnya
+/// dalam bentuk sudah di-decode (`★`), jadi validasi mengizinkan karakter
+/// Unicode biasa selama bukan pemisah path atau karakter kontrol.
+pub fn validate_source_id(id: &str) -> AppResult<()> {
+    if id.is_empty() || id.len() > 200 {
+        return Err(AppError::BadRequest(
+            "ID tidak boleh kosong dan maksimal 200 karakter".to_string(),
+        ));
+    }
+
+    if id.contains("..")
+        || id.chars().any(|character| {
+            character.is_control()
+                || character.is_whitespace()
+                || matches!(character, '/' | '\\' | '?' | '#')
+        })
+    {
+        return Err(AppError::BadRequest(
+            "ID mengandung karakter yang tidak diizinkan".to_string(),
+        ));
+    }
+
+    let lowercase = id.to_ascii_lowercase();
+    if lowercase.contains("%2f") || lowercase.contains("%5c") || lowercase.contains("%00") {
+        return Err(AppError::BadRequest(
+            "ID hanya boleh berisi huruf, angka, dan karakter slug yang aman".to_string(),
+        ));
+    }
+
+    Ok(())
+}
+
 /// Memvalidasi nomor halaman.
 pub fn validate_page(page: u32) -> AppResult<u32> {
     if page == 0 {
@@ -125,6 +160,19 @@ mod tests {
     fn invalid_id_is_rejected() {
         assert!(validate_id("../etc/passwd").is_err());
         assert!(validate_id("naruto-sub-indo").is_ok());
+    }
+
+    #[test]
+    fn source_slug_allows_percent_encoding_but_no_path_tricks() {
+        assert!(validate_source_id("lovely%e2%98%85complex-episode-24").is_ok());
+        assert!(validate_source_id("aishiteruze-baby★★-xs3k7bj").is_ok());
+        assert!(validate_source_id("sousou-no-frieren").is_ok());
+        assert!(validate_source_id("../rahasia").is_err());
+        assert!(validate_source_id("a/b").is_err());
+        assert!(validate_source_id("a%2fb").is_err());
+        assert!(validate_source_id("a?x=1").is_err());
+        assert!(validate_source_id("a b").is_err());
+        assert!(validate_source_id("").is_err());
     }
 
     #[test]

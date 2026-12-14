@@ -37,12 +37,11 @@ pub struct Otakudesu {
 impl Otakudesu {
     pub fn new(config: &Config) -> AppResult<Self> {
         let base_url = config.otakudesu_base_url.clone();
-        let base_url_string = base_url.as_str().trim_end_matches('/').to_string();
+        let fallbacks = config.otakudesu_fallback_urls.clone();
+        let client = Arc::new(SourceClient::new(config, base_url, fallbacks)?);
+        let base_url = client.base_url().as_str().trim_end_matches('/').to_string();
 
-        Ok(Self {
-            client: Arc::new(SourceClient::new(config, base_url)?),
-            base_url: base_url_string,
-        })
+        Ok(Self { client, base_url })
     }
 
     fn page_path(base: &str, page: u32) -> String {
@@ -74,6 +73,10 @@ impl AnimeProvider for Otakudesu {
 
     fn base_url(&self) -> &str {
         &self.base_url
+    }
+
+    fn mirror_urls(&self) -> Vec<String> {
+        self.client.mirror_urls()
     }
 
     async fn home(&self) -> AppResult<Home> {
@@ -165,7 +168,8 @@ impl AnimeProvider for Otakudesu {
 
     async fn server_url(&self, token: &str) -> AppResult<ServerUrl> {
         let token = decode_server_token(token)?;
-        validate_server_token(&token, self.client.base_url())?;
+        let base_urls = self.client.base_urls();
+        validate_server_token(&token, &base_urls)?;
 
         let nonce_response = self
             .client

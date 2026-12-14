@@ -208,3 +208,197 @@ fn missing_detail_pages_return_not_found() {
 
     assert!(matches!(error, AppError::NotFound(_)));
 }
+
+// ---------------------------------------------------------------------------
+// Kuramanime
+// ---------------------------------------------------------------------------
+
+#[test]
+fn kuramanime_home_reads_both_sections() {
+    let home = kaze_anime_api::providers::kuramanime::parser::parse_home(include_str!(
+        "fixtures/kuramanime_home.html"
+    ));
+
+    assert_eq!(home.ongoing.len(), 1);
+    assert_eq!(home.ongoing[0].id, "5247");
+    assert_eq!(home.ongoing[0].title, "#Zombie Sagashitemasu");
+    assert_eq!(home.ongoing[0].episode, "Ep 10 / 12");
+    assert_eq!(home.ongoing[0].poster, "https://img.test/zombie.jpg");
+
+    assert_eq!(home.completed.len(), 1);
+    assert_eq!(home.completed[0].id, "3999");
+    assert_eq!(home.completed[0].score, "5.91");
+    assert!(home.completed[0].total_episodes.is_empty());
+}
+
+#[test]
+fn kuramanime_ongoing_list_and_pagination_are_parsed() {
+    use kaze_anime_api::providers::kuramanime::parser::{parse_ongoing_list, parse_pagination};
+
+    let html = include_str!("fixtures/kuramanime_ongoing.html");
+    let items = parse_ongoing_list(html);
+    let pagination = parse_pagination(html).expect("pagination");
+
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[1].title, "Ao Ashi Season 2");
+    assert_eq!(pagination.current_page, 1);
+    assert_eq!(pagination.next_page, Some(2));
+    assert_eq!(pagination.prev_page, None);
+    assert_eq!(pagination.total_pages, 3);
+}
+
+#[test]
+fn kuramanime_anime_detail_is_parsed() {
+    use kaze_anime_api::providers::kuramanime::parser::parse_anime_detail;
+
+    let anime = parse_anime_detail(include_str!("fixtures/kuramanime_anime.html"), "3").unwrap();
+
+    assert_eq!(anime.title, "Boruto: Naruto Next Generations");
+    assert!(anime
+        .japanese
+        .starts_with("Boruto: Naruto Next Generations"));
+    assert_eq!(anime.score, "5.98");
+    assert_eq!(anime.total_episodes, "293");
+    assert_eq!(anime.status, "Selesai Tayang");
+    assert_eq!(anime.studios, "Studio Pierrot");
+    assert_eq!(anime.poster, "https://img.test/boruto.jpg");
+    assert_eq!(anime.synopsis.len(), 2);
+    assert_eq!(anime.genres.len(), 2);
+    assert_eq!(anime.episode_list.len(), 2);
+    assert_eq!(anime.episode_list[0].id, "3-1");
+    assert_eq!(anime.recommendations[0].id, "4787");
+}
+
+#[test]
+fn kuramanime_episode_id_and_neighbours_are_parsed() {
+    use kaze_anime_api::providers::kuramanime::parser::{parse_episode_detail, parse_episode_id};
+
+    assert_eq!(parse_episode_id("3-2").unwrap(), ("3".to_string(), 2));
+
+    let episode =
+        parse_episode_detail(include_str!("fixtures/kuramanime_episode.html"), "3-2").unwrap();
+
+    assert_eq!(episode.anime_id, "3");
+    assert!(episode.title.contains("Episode 02"));
+    assert_eq!(episode.previous_episode.unwrap().id, "3-1");
+    assert_eq!(episode.next_episode.unwrap().id, "3-3");
+    assert_eq!(episode.info.episode_list.len(), 3);
+}
+
+// ---------------------------------------------------------------------------
+// AnimeKu
+// ---------------------------------------------------------------------------
+
+#[test]
+fn animeku_list_and_pagination_are_parsed() {
+    use kaze_anime_api::providers::animeku::parser::{
+        parse_completed_list, parse_ongoing_list, parse_pagination,
+    };
+
+    let html = include_str!("fixtures/animeku_list.html");
+    let ongoing = parse_ongoing_list(html);
+    let completed = parse_completed_list(html);
+    let pagination = parse_pagination(html).expect("pagination");
+
+    assert_eq!(ongoing.len(), 2);
+    assert_eq!(ongoing[0].id, "psyren-g78ihzs");
+    assert_eq!(ongoing[0].episode, "Eps 8");
+
+    assert_eq!(completed[0].total_episodes, "8");
+    assert_eq!(completed[1].score, "8.19");
+
+    assert_eq!(pagination.current_page, 1);
+    assert_eq!(pagination.total_pages, 2);
+    assert_eq!(pagination.next_page, Some(2));
+}
+
+#[test]
+fn animeku_anime_detail_is_parsed() {
+    use kaze_anime_api::providers::animeku::parser::parse_anime_detail;
+
+    let anime = parse_anime_detail(
+        include_str!("fixtures/animeku_anime.html"),
+        "sousou-no-frieren",
+    )
+    .unwrap();
+
+    assert_eq!(anime.title, "Sousou No Frieren");
+    assert_eq!(anime.total_episodes, "28");
+    assert_eq!(anime.status, "Finished Airing");
+    assert_eq!(anime.studios, "Madhouse");
+    assert_eq!(anime.score, "9.26");
+    assert_eq!(anime.genres.len(), 2);
+    assert_eq!(anime.episode_list.len(), 2);
+    assert_eq!(
+        anime.episode_list[0].id,
+        "sousou-no-frieren-episode-1-fufii2q"
+    );
+    assert_eq!(
+        anime.recommendations[0].id,
+        "one-piece-film-strong-world-x7k4n6u"
+    );
+}
+
+#[test]
+fn animeku_episode_detail_is_parsed() {
+    use kaze_anime_api::providers::animeku::parser::parse_episode_detail;
+
+    let episode = parse_episode_detail(
+        include_str!("fixtures/animeku_episode.html"),
+        "sousou-no-frieren-episode-28-e3kaher",
+    )
+    .unwrap();
+
+    assert_eq!(episode.title, "Sousou No Frieren Episode 28");
+    assert_eq!(episode.anime_id, "sousou-no-frieren");
+    assert_eq!(
+        episode.default_stream_url,
+        "https://putarin.biz/e/BGusdRwJje"
+    );
+    assert_eq!(
+        episode.previous_episode.unwrap().id,
+        "sousou-no-frieren-episode-27-t2zz9mk"
+    );
+    assert_eq!(episode.info.genres[0].id, "drama-z8452sz");
+}
+
+#[test]
+fn kuramanime_home_uses_section_cards_not_sidebar() {
+    let home = kaze_anime_api::providers::kuramanime::parser::parse_home(include_str!(
+        "fixtures/kuramanime_home_browser.html"
+    ));
+
+    assert_eq!(home.ongoing.len(), 1);
+    assert_eq!(home.ongoing[0].id, "5240");
+    assert_eq!(
+        home.ongoing[0].title,
+        "Mahou Shoujo Ikusei Keikaku: Restart"
+    );
+    assert_eq!(home.ongoing[0].episode, "Ep 11 / ?");
+    assert_eq!(home.ongoing[0].poster, "https://img.test/mahou.jpg");
+
+    assert_eq!(home.completed.len(), 1);
+    assert_eq!(home.completed[0].id, "3999");
+    assert_eq!(home.completed[0].score, "5.91");
+
+    assert!(home.ongoing.iter().all(|anime| anime.id != "1111"));
+    assert!(home.completed.iter().all(|anime| anime.id != "1111"));
+}
+
+#[test]
+fn kuramanime_browser_list_and_pagination_are_parsed() {
+    use kaze_anime_api::providers::kuramanime::parser::{parse_ongoing_list, parse_pagination};
+
+    let html = include_str!("fixtures/kuramanime_list_browser.html");
+    let items = parse_ongoing_list(html);
+    let pagination = parse_pagination(html).expect("pagination");
+
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0].id, "5260");
+    assert_eq!(items[0].title, "Choujun! Choujou-senpai");
+    assert_eq!(items[1].episode, "Ep 3 / ?");
+    assert_eq!(pagination.current_page, 2);
+    assert_eq!(pagination.prev_page, Some(1));
+    assert_eq!(pagination.next_page, Some(3));
+    assert_eq!(pagination.total_pages, 9);
+}
